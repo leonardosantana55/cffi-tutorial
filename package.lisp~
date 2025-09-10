@@ -1,0 +1,11 @@
+(asdf:load-system "cffi")
+
+(defpackage :my-cffi
+  (:use :common-lisp :cffi))
+
+(in-package :my-cffi)
+
+(define-foreign-library libcurl
+  t (:default "libcurl"))
+
+(use-foreign-library libcurl)

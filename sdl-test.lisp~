@@ -1,0 +1,112 @@
+(asdf:load-system "cffi")
+
+(defpackage :my-sdl-cffi
+  (:use :common-lisp :cffi))
+
+(in-package :my-sdl-cffi)
+
+(define-foreign-library sdl2
+  (t (:default "libSDL2")))
+
+(use-foreign-library sdl2)
+
+(foreign-funcall "SDL_Log" :string "hello from lisp")
+
+;; Instead of using the SDL_INIT_VIDEO bitmask macro constant that is defined
+;; in a header file at copile time and is not available in the shared lib of SDL2
+;; https://github.com/libsdl-org/SDL/blob/main/include/SDL3/SDL_init.h
+(defparameter *sdl-window* :pointer)
+(defparameter *sdl-renderer* :pointer)
+
+;; defun SDL-init
+;; SDL_INIT_VIDEO = int 32
+(foreign-funcall "SDL_Init" :int #x00000020)
+
+;; 0x00000004 means SDL_WINDOW_SHOWN
+;; https://wiki.libsdl.org/SDL2/SDL_WindowFlags
+(defun sdl-init ()
+  (defcenum sdl-window-flags
+    (:shown 4))
+  (setf *sdl-window* (foreign-funcall "SDL_CreateWindow"
+                                      :string "lisp-test"
+                                      :int 2000
+                                      :int 100
+                                      :int 512
+                                      :int 512
+                                      :int (foreign-enum-value 'sdl-window-flags :shown)
+                                      :pointer))
+  
+  (setf *sdl-renderer* (foreign-funcall "SDL_CreateRenderer"
+                                        :pointer *sdl-window*
+                                        :int -1
+                                        :int 2
+                                        :pointer)))
+
+
+
+(defclass line ()
+  ((x1 :accessor line-x1 :initarg :x1)
+  (y1 :accessor line-y1 :initarg :y1)
+  (x2 :accessor line-x2 :initarg :x2)
+  (y2 :accessor line-y2 :initarg :y2)))
+
+(defparameter *line1* (make-instance 'line
+                                     :x1 100
+                                     :y1 200
+                                     :x2 200
+                                     :y2 300))
+  
+
+(defun change (line)
+  (setf (line-x1 line) (+ 10 (line-x1 line)))
+  (setf (line-y1 line) (+ 10 (line-y1 line)))
+  (setf (line-x2 line) (+ 10 (line-x2 line)))
+  (setf (line-y2 line) (+ 10 (line-y2 line))))
+
+
+(defun main ()
+  (sdl-init)
+
+  (loop
+    (foreign-funcall "SDL_SetRenderDrawColor"
+                     :pointer *sdl-renderer*
+                     :int 0
+                     :int 0
+                     :int 0
+                     :int 0)
+    
+    (foreign-funcall "SDL_RenderClear"
+                     :pointer *sdl-renderer*)
+    
+    (foreign-funcall "SDL_SetRenderDrawColor"
+                     :pointer *sdl-renderer*
+                     :int 100
+                     :int 100
+                     :int 100
+                     :int 0)
+    
+    (foreign-funcall "SDL_RenderDrawLine"
+                     :pointer *sdl-renderer*
+                     :int (line-x1 *line1*)
+                     :int (line-y1 *line1*)
+                     :int (line-x2 *line1*)
+                     :int (line-y2 *line1*))
+    
+    (foreign-funcall "SDL_RenderPresent"
+                     :pointer *sdl-renderer*)
+    
+    (sleep 1)))
+
+(defun sdl-quit ()
+  (foreign-funcall "SDL_DestroyRenderer" :pointer *sdl-renderer*)
+  (foreign-funcall "SDL_DestroyWindow" :pointer *sdl-window*)
+  (foreign-funcall "SDL_Quit"))
+
+
+(sb-thread:make-thread (main))
+
+(dotimes (i 10 nil)
+  (change *line1*)
+  (sleep 0.1))
+
+;;(sdl-quit)
